@@ -1,0 +1,152 @@
+name: Build motty for Debian and Ubuntu
+
+on:
+  workflow_dispatch:
+    inputs:
+      motty_version:
+        description: The motty version to package (e.g. 0.5.19).
+        type: string
+        required: true
+      build_version:
+        description: The build (packaging) version.
+        type: string
+        required: true
+      architecture:
+        description: Architecture to build (amd64, arm64, or 'all')
+        type: choice
+        default: 'all'
+        options:
+          - 'all'
+          - 'amd64'
+          - 'arm64'
+
+permissions:
+  contents: write
+
+jobs:
+  build-motty:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout motty-debian
+        uses: actions/checkout@v4
+
+      - name: Validate upstream license permits paid distribution
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./validate_license.sh ${{ inputs.motty_version }}
+
+      - name: Build motty
+        run: ./build_debian.sh ${{ inputs.motty_version }} ${{ inputs.build_version }} ${{ inputs.architecture }}
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: artifact
+          path: motty_*.deb
+
+  # Install every package on the oldest and newest suites and launch it under
+  # Xvfb before anything is released: Motty must open its window and keep
+  # running. arm64 runs on a native arm64 runner.
+  smoke:
+    name: Smoke test (${{ matrix.arch }}, ${{ matrix.image }})
+    needs: build-motty
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(inputs.architecture == 'all' && '["amd64","arm64"]' || format('["{0}"]', inputs.architecture)) }}
+        image: ['ubuntu:jammy', 'debian:bookworm', 'ubuntu:resolute', 'debian:sid']
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@v4
+        with:
+          name: artifact
+          path: debs
+
+      - name: Install and launch
+        run: |
+          timeout 900 docker run --rm -v "$PWD/debs:/debs:ro" ${{ matrix.image }} bash -euc '
+            export DEBIAN_FRONTEND=noninteractive HOME=/root
+            apt-get update -qq
+            deb=$(ls /debs/motty_*_${{ matrix.arch }}.deb)
+            ours=$(dpkg-deb -f "$deb" Version)
+            apt-get install -y -qq "$deb" >/dev/null
+            apt-get install -y -qq --no-install-recommends xvfb xauth x11-utils >/dev/null
+            [ "$(dpkg-query -W -f "\${Architecture}" motty)" = "${{ matrix.arch }}" ]
+            [ "$(dpkg-query -W -f "\${Version}" motty)" = "$ours" ]
+            [ "$ours" = "${{ inputs.motty_version }}-${{ inputs.build_version }}~griffo" ]
+            # the binary lives outside /usr/bin, where Motty does not update itself
+            [ "$(readlink -f /usr/bin/motty)" = /usr/lib/motty/motty ]
+            for f in /usr/lib/motty/motty /usr/share/applications/dev.motty.app.desktop \
+                     /usr/share/mime/packages/dev.motty.app.xml /usr/share/icons/hicolor/256x256/apps/motty.png; do
+              dpkg -L motty | grep -qx "$f"
+            done
+            if ldd /usr/lib/motty/motty | grep -q "not found"; then echo "missing libraries"; exit 1; fi
+            xvfb-run -a -s "-screen 0 1280x800x24" bash -c "
+              timeout 90 motty </dev/null >/tmp/out.log 2>&1 & pid=\$!
+              for i in \$(seq 1 60); do
+                sleep 1
+                if xwininfo -root -tree 2>/dev/null | grep -q \"\\\"Motty\\\"\"; then echo \"window up after \${i}s\"; touch /tmp/win; break; fi
+              done
+              sleep 5
+              kill -0 \$pid && touch /tmp/alive
+              kill \$pid 2>/dev/null; wait \$pid 2>/dev/null || true"
+            log=/root/.config/motty/logs/motty.log
+            cat /tmp/out.log "$log" 2>/dev/null || true
+            [ -f /tmp/win ] || { echo "Motty opened no window"; exit 1; }
+            [ -f /tmp/alive ] || { echo "Motty exited after opening its window"; exit 1; }
+            grep -q "motty: started" "$log"
+            if grep -iE "fatal|panic|symbol lookup" /tmp/out.log "$log"; then exit 1; fi
+            echo "ok on $(. /etc/os-release; echo $PRETTY_NAME) ${{ matrix.arch }}"'
+
+  build-src:
+    name: Build Source Packages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout motty-debian
+        uses: actions/checkout@v4
+
+      - name: Install dpkg-dev
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dpkg-dev devscripts wget ca-certificates
+
+      - name: Build source packages
+        run: ./build_src.sh ${{ inputs.motty_version }} ${{ inputs.build_version }}
+
+      - name: Upload Source Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-artifact
+          path: |
+            motty_*.dsc
+            motty_*.orig.tar.gz
+            motty_*.debian.tar.xz
+
+  release-motty:
+    name: Release motty for Debian and Ubuntu
+    if: ${{ !cancelled() && !failure() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    needs: [build-motty, smoke, build-src]
+    steps:
+      - name: Download binary artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: artifact
+
+      - name: Download source artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: source-artifact
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: false
+          files: |
+            motty_*.deb
+            motty_*.dsc
+            motty_*.orig.tar.gz
+            motty_*.debian.tar.xz
+          name: ${{ inputs.motty_version }}+${{ inputs.build_version }}
+          tag_name: ${{ inputs.motty_version }}+${{ inputs.build_version }}
+          fail_on_unmatched_files: true

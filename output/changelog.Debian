@@ -1,0 +1,9 @@
+motty (FULL_VERSION) stable; urgency=low
+
+  * Upstream's own release build, repackaged for every Debian and Ubuntu
+    suite. The binary lives in /usr/lib/motty (/usr/bin/motty links to
+    it), so Motty treats the package as a system-wide install and leaves
+    updates to apt.
+
+  Motty releases often; the complete upstream changelog lives at
+  https://github.com/t8y2/motty/releases

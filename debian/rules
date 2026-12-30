@@ -1,0 +1,53 @@
+#!/usr/bin/make -f
+# Repackage upstream's own release .deb for the host architecture.
+# Nothing is compiled: the binary, .desktop entry, icons and mime file come
+# from motty_<ver>_<arch>.deb of the release named in debian/changelog.
+# The binary moves to /usr/lib/motty with /usr/bin/motty a symlink, which
+# keeps Motty's updater from replacing the package (see build_debian.sh).
+
+include /usr/share/dpkg/architecture.mk
+
+MOTTY_VERSION := $(shell dpkg-parsechangelog -S Version | sed 's/[-~].*//')
+
+URL := https://github.com/t8y2/motty/releases/download/v$(MOTTY_VERSION)
+REL := motty-linux
+PKG := debian/motty
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+
+override_dh_auto_build:
+	@case "$(DEB_HOST_ARCH)" in \
+		amd64|arm64) ;; \
+		*) echo "Unsupported architecture $(DEB_HOST_ARCH): motty-debian ships amd64 and arm64" >&2; exit 1 ;; \
+	esac
+	wget -q "$(URL)/motty_$(MOTTY_VERSION)_$(DEB_HOST_ARCH).deb" -O $(REL).deb
+	dpkg-deb -x $(REL).deb $(REL)
+	for f in usr/bin/motty usr/share/applications/dev.motty.app.desktop usr/share/mime/packages/dev.motty.app.xml \
+	         usr/share/icons/hicolor/48x48/apps/motty.png usr/share/icons/hicolor/64x64/apps/motty.png \
+	         usr/share/icons/hicolor/128x128/apps/motty.png usr/share/icons/hicolor/256x256/apps/motty.png; do \
+		test -f $(REL)/$$f || { echo "Unexpected package layout: $$f not found" >&2; exit 1; }; \
+	done
+	rm -rf $(REL)/usr/share/doc
+
+override_dh_auto_install:
+	install -d -m 755 $(PKG)/usr/lib/motty $(PKG)/usr/bin
+	cp -r $(REL)/usr/share $(PKG)/usr/
+	install -m 755 $(REL)/usr/bin/motty $(PKG)/usr/lib/motty/motty
+	ln -s ../lib/motty/motty $(PKG)/usr/bin/motty
+
+override_dh_auto_test:
+
+# Upstream's prebuilt binary is kept as shipped (dh_dwz has no business with
+# it); Depends are written by hand in debian/control, as in the Docker path:
+# the binary dlopen()s its libraries, so dh_shlibdeps would find none.
+override_dh_strip:
+
+override_dh_dwz:
+
+override_dh_shlibdeps:
+
+override_dh_auto_clean:
+	rm -rf $(REL) $(REL).deb

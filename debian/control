@@ -1,0 +1,32 @@
+Source: motty
+Section: net
+Priority: optional
+Maintainer: Dario Griffo <dariogriffo@gmail.com>
+Build-Depends: debhelper-compat (= 13), wget, ca-certificates
+Standards-Version: 4.6.2
+Homepage: https://motty.page
+Vcs-Browser: https://github.com/dariogriffo/motty-debian
+Vcs-Git: https://github.com/dariogriffo/motty-debian.git
+Rules-Requires-Root: no
+
+Package: motty
+Architecture: amd64 arm64
+Depends: ${misc:Depends}, libc6, libxcb1, libcairo2, libfontconfig1, libpango-1.0-0, libpangocairo-1.0-0, libglib2.0-0t64 | libglib2.0-0, libgtk-3-0t64 | libgtk-3-0
+Recommends: libxcb-cursor0, libvulkan1, xdg-utils
+Suggests: gnome-keyring
+Description: desktop SSH client with SFTP, port forwarding, VNC/RDP and AI
+ Motty is a native desktop SSH client: terminal tabs and splits, an SFTP
+ file panel, saved local, remote and SOCKS5 port forwards, VNC and RDP
+ remote desktops (optionally through an SSH host), Mosh, a resource monitor
+ beside the shell and an AI assistant that can read the terminal, all in
+ one window drawn without a web view. Hosts import from OpenSSH config,
+ PuTTY, MobaXterm and others; saved passwords go to an AES-256-GCM vault.
+ .
+ The vault key is kept in the desktop's Secret Service (gnome-keyring,
+ KWallet...); without one, Motty asks for a master password instead. It
+ draws with Vulkan when libvulkan1 and a driver are present, and on the CPU
+ otherwise.
+ .
+ Upstream's own release build for every suite. Updates come through apt:
+ Motty still checks for new releases, but treats this package as a
+ system-wide install and never replaces itself.
