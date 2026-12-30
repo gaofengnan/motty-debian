@@ -15,7 +15,7 @@
 # other path under /usr is a "system-wide" install that it leaves to the
 # package manager. That keeps upstream's updater from replacing this package.
 #
-# Produces: motty_<ver>-<build>~griffo_<arch>.deb
+# Produces: motty_<ver>-<build>~gaofn_<arch>.deb
 #
 # Usage: ./build_debian.sh <motty_version> <build_version> [amd64|arm64|all]
 set -euo pipefail
@@ -61,9 +61,9 @@ build_architecture() {
     ln -s ../lib/motty/motty "$dir/usr/bin/motty"
     rm -rf "$dir/usr/share/doc"
 
-    # One package for every suite; ~griffo keeps it above upstream's own
+    # One package for every suite; ~gaofn keeps it above upstream's own
     # <ver> (no revision) and below a distro's <ver>-<build>.
-    FULL_VERSION="${motty_VERSION}-${BUILD_VERSION}~griffo_${build_arch}"
+    FULL_VERSION="${motty_VERSION}-${BUILD_VERSION}~gaofn_${build_arch}"
     echo "  Building $FULL_VERSION"
 
     docker build . -t "motty-$build_arch" \

@@ -75,7 +75,7 @@ jobs:
             apt-get install -y -qq --no-install-recommends xvfb xauth x11-utils >/dev/null
             [ "$(dpkg-query -W -f "\${Architecture}" motty)" = "${{ matrix.arch }}" ]
             [ "$(dpkg-query -W -f "\${Version}" motty)" = "$ours" ]
-            [ "$ours" = "${{ inputs.motty_version }}-${{ inputs.build_version }}~griffo" ]
+            [ "$ours" = "${{ inputs.motty_version }}-${{ inputs.build_version }}~gaofn" ]
             # the binary lives outside /usr/bin, where Motty does not update itself
             [ "$(readlink -f /usr/bin/motty)" = /usr/lib/motty/motty ]
             for f in /usr/lib/motty/motty /usr/share/applications/dev.motty.app.desktop \

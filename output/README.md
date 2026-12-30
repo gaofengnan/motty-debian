@@ -1,5 +1,7 @@
 # motty
 
+> Fork of [dariogriffo/motty-debian](https://github.com/dariogriffo/motty-debian) (MIT); the original packaging is by Dario Griffo. Served at [deb.gaofn.xyz](https://deb.gaofn.xyz) for Debian 12 (bookworm) and 13 (trixie).
+
 **A desktop SSH client: terminal, SFTP, port forwarding, VNC/RDP and an AI
 assistant in one native window.**
 
